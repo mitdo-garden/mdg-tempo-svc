@@ -37,9 +37,6 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 	if seed == "" {
 		seed = fmt.Sprintf("%d", time.Now().UnixNano())
 	}
-	tagFilter := strings.TrimSpace(query.Tag)
-	h.logOp(c, "get_review", "building review queue", "seed", seed, "tags", tagFilter)
-
 	tagFilters := repeatedTagFilters(c, query.Tag)
 	h.logOp(c, "get_review", "building review queue", "seed", seed, "tags", tagFilters)
 
@@ -90,6 +87,7 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 		"items":  items,
 		"seed":   seed,
 		"tag":    strings.TrimSpace(query.Tag),
+		"tags":   tagFilters,
 	})
 }
 

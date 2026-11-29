@@ -143,7 +143,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 			"name":       t.Name,
 			"confidence": t.Confidence,
 			"due":        models.FormatDue(t.Due),
-			"tags":       repeatedTagFilters(c, query.Tag),
+			"tags":       tags,
 			"scale":      models.ClampScale(t.Scale),
 		})
 	}
@@ -164,6 +164,6 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 		"tagCount":    tagCount,
 		"tagDueCount": tagDueCount,
 		"tag":         tagFilter,
-		"seed":        seed,
+		"tags":        repeatedTagFilters(c, query.Tag),
 	})
 }
