@@ -1,4 +1,4 @@
-name: deploy production ECR
+name: deploy
 
 on:
   push:

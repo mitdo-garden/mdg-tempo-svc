@@ -69,7 +69,7 @@ func (r *TempoRepository) Delete(ctx context.Context, userID string, id string) 
 // MapListOpts filters and pages tempo rows for GET /map.
 type MapListOpts struct {
 	Q       string
-	Tag     string
+	Tags    []string
 	OnlyDue bool
 	Now     time.Time
 	Seed    string
@@ -93,13 +93,7 @@ func (r *TempoRepository) mapPageQuery(ctx context.Context, userID string, opts 
 	if q := strings.TrimSpace(opts.Q); q != "" {
 		base = base.Where("LOWER(tempos.name) LIKE ?", "%"+strings.ToLower(q)+"%")
 	}
-	if tag := strings.TrimSpace(opts.Tag); tag != "" {
-		base = base.Where(
-			"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-			strings.ToLower(tag),
-		)
-	}
-	return base
+	return applyTagFilters(base, opts.Tags)
 }
 
 func (r *TempoRepository) ListMapPage(ctx context.Context, userID string, opts MapListOpts) ([]models.Tempo, int64, error) {
@@ -166,36 +160,24 @@ func (r *TempoRepository) NextToRemind(ctx context.Context) (*ReminderTarget, er
 // An optional tag argument restricts the count to tempos carrying that exact tag.
 func (r *TempoRepository) CountTempos(ctx context.Context, userID string, tags ...string) (int64, error) {
 	var n int64
-	query := r.db.WithContext(ctx).Model(&models.Tempo{}).
-		Where("user_id = ?", userID)
-	if len(tags) > 0 {
-		if tag := strings.TrimSpace(tags[0]); tag != "" {
-			query = query.Where(
-				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-				strings.ToLower(tag),
-			)
-		}
+	query := r.db.WithContext(ctx).Model(&models.Tempo{}).Where("user_id = ?", userID)
+	query = applyTagFilters(query, tags)
+	if err := query.Count(&n).Error; err != nil {
+		return 0, err
 	}
-	err := query.Count(&n).Error
-	return n, err
+	return n, nil
 }
 
 // CountDueTempos returns how many tempos are due for the user.
 // An optional tag argument restricts the count to tempos carrying that exact tag.
 func (r *TempoRepository) CountDueTempos(ctx context.Context, userID string, now time.Time, tags ...string) (int64, error) {
 	var n int64
-	query := r.db.WithContext(ctx).Model(&models.Tempo{}).
-		Where("user_id = ? AND due <= ?", userID, now)
-	if len(tags) > 0 {
-		if tag := strings.TrimSpace(tags[0]); tag != "" {
-			query = query.Where(
-				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-				strings.ToLower(tag),
-			)
-		}
+	query := r.db.WithContext(ctx).Model(&models.Tempo{}).Where("user_id = ? AND due <= ?", userID, now)
+	query = applyTagFilters(query, tags)
+	if err := query.Count(&n).Error; err != nil {
+		return 0, err
 	}
-	err := query.Count(&n).Error
-	return n, err
+	return n, nil
 }
 
 // ListReviewTempos returns all of a user's tempos for the review queue.
@@ -203,14 +185,7 @@ func (r *TempoRepository) CountDueTempos(ctx context.Context, userID string, now
 func (r *TempoRepository) ListReviewTempos(ctx context.Context, userID string, seed string, tags ...string) ([]models.Tempo, error) {
 	var tempos []models.Tempo
 	query := r.db.WithContext(ctx).Where("user_id = ?", userID)
-	if len(tags) > 0 {
-		if tag := strings.TrimSpace(tags[0]); tag != "" {
-			query = query.Where(
-				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-				strings.ToLower(tag),
-			)
-		}
-	}
+	query = applyTagFilters(query, tags)
 	err := query.
 		Order("due ASC").
 		Order(clause.Expr{SQL: "CRC32(CONCAT(?, tempos.id)) ASC", Vars: []any{seed}}).
@@ -224,14 +199,7 @@ func (r *TempoRepository) ListReviewTempos(ctx context.Context, userID string, s
 func (r *TempoRepository) ListLowestConfidenceTempos(ctx context.Context, userID string, limit int, tags ...string) ([]models.Tempo, error) {
 	var tempos []models.Tempo
 	query := r.db.WithContext(ctx).Where("user_id = ?", userID)
-	if len(tags) > 0 {
-		if tag := strings.TrimSpace(tags[0]); tag != "" {
-			query = query.Where(
-				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-				strings.ToLower(tag),
-			)
-		}
-	}
+	query = applyTagFilters(query, tags)
 	err := query.
 		Order("confidence ASC, due ASC").
 		Limit(limit).
@@ -260,4 +228,21 @@ func (r *TempoRepository) LoadRelations(ctx context.Context, t *models.Tempo) er
 		return err
 	}
 	return nil
+}
+
+func applyTagFilters(query *gorm.DB, tags []string) *gorm.DB {
+	seen := map[string]bool{}
+	for _, raw := range tags {
+		tag := strings.TrimSpace(raw)
+		key := strings.ToLower(tag)
+		if tag == "" || seen[key] {
+			continue
+		}
+		seen[key] = true
+		query = query.Where(
+			"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+			key,
+		)
+	}
+	return query
 }

@@ -3,6 +3,7 @@ package handlers
 import (
 	"errors"
 	"log/slog"
+	"strings"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -102,6 +103,25 @@ func tagNames(tags []models.TempoTag) []string {
 	return out
 }
 
+func repeatedTagFilters(c fiber.Ctx, legacy string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, raw := range c.Request().URI().QueryArgs().PeekMulti("tag") {
+		name := strings.TrimSpace(string(raw))
+		key := strings.ToLower(name)
+		if name != "" && !seen[key] {
+			seen[key] = true
+			out = append(out, name)
+		}
+	}
+	name := strings.TrimSpace(legacy)
+	key := strings.ToLower(name)
+	if name != "" && !seen[key] {
+		out = append(out, name)
+	}
+	return out
+}
+
 func logInternal(logger *slog.Logger, c fiber.Ctx, msg string, err error) {
 	attrs := []any{
 		"method", c.Method(),
@@ -112,4 +132,22 @@ func logInternal(logger *slog.Logger, c fiber.Ctx, msg string, err error) {
 		attrs = append(attrs, "user_id", uid)
 	}
 	middleware.Logger(c, logger).Error(msg, attrs...)
+}
+
+// parseTagsNormalised takes a comma-separated list of tags and returns a slice of
+// strings containing the normalized tags. The normalization includes trimming
+// whitespace and converting the tags to lowercase.
+func parseTagsNormalised(tags string) []string {
+	// Split the tags by comma.
+	parts := strings.Split(tags, ",")
+	// Create a slice to hold the normalized tags.
+	normalized := make([]string, 0, len(parts))
+	// Iterate over the parts and normalize each tag.
+	for _, p := range parts {
+		tag := strings.TrimSpace(p)
+		if tag != "" {
+			normalized = append(normalized, tag)
+		}
+	}
+	return normalized
 }

@@ -38,9 +38,12 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 		seed = fmt.Sprintf("%d", time.Now().UnixNano())
 	}
 	tagFilter := strings.TrimSpace(query.Tag)
-	h.logOp(c, "get_review", "building review queue", "seed", seed, "tag", tagFilter)
+	h.logOp(c, "get_review", "building review queue", "seed", seed, "tags", tagFilter)
 
-	tempos, err := h.tempos.ListReviewTempos(c.Context(), uid, seed, tagFilter)
+	tagFilters := repeatedTagFilters(c, query.Tag)
+	h.logOp(c, "get_review", "building review queue", "seed", seed, "tags", tagFilters)
+
+	tempos, err := h.tempos.ListReviewTempos(c.Context(), uid, seed, tagFilters...)
 	if err != nil {
 		logInternal(h.logger, c, "list review tempos failed", err)
 		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
@@ -49,7 +52,7 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 	source := "review"
 	if len(tempos) == 0 {
 		source = "extra"
-		tempos, err = h.tempos.ListLowestConfidenceTempos(c.Context(), uid, 5, tagFilter)
+		tempos, err = h.tempos.ListLowestConfidenceTempos(c.Context(), uid, 5, tagFilters...)
 		if err != nil {
 			logInternal(h.logger, c, "list lowest confidence tempos failed", err)
 			return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
@@ -81,12 +84,12 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 		})
 	}
 
-	h.logOK(c, "get_review", "review queue ready", "source", source, "tempo_count", len(items), "tag", tagFilter)
+	h.logOK(c, "get_review", "review queue ready", "source", source, "tempo_count", len(items), "tags", tagFilters)
 	return c.JSON(fiber.Map{
 		"source": source,
 		"items":  items,
 		"seed":   seed,
-		"tag":    tagFilter,
+		"tag":    strings.TrimSpace(query.Tag),
 	})
 }
 
