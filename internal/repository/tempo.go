@@ -162,9 +162,27 @@ func (r *TempoRepository) NextToRemind(ctx context.Context) (*ReminderTarget, er
 	return &rows[0], nil
 }
 
-// CountDue returns how many tempos are due for the user.
+// CountTempos returns how many tempos belong to the user.
 // An optional tag argument restricts the count to tempos carrying that exact tag.
-func (r *TempoRepository) CountDue(ctx context.Context, userID string, now time.Time, tags ...string) (int64, error) {
+func (r *TempoRepository) CountTempos(ctx context.Context, userID string, tags ...string) (int64, error) {
+	var n int64
+	query := r.db.WithContext(ctx).Model(&models.Tempo{}).
+		Where("user_id = ?", userID)
+	if len(tags) > 0 {
+		if tag := strings.TrimSpace(tags[0]); tag != "" {
+			query = query.Where(
+				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+				strings.ToLower(tag),
+			)
+		}
+	}
+	err := query.Count(&n).Error
+	return n, err
+}
+
+// CountDueTempos returns how many tempos are due for the user.
+// An optional tag argument restricts the count to tempos carrying that exact tag.
+func (r *TempoRepository) CountDueTempos(ctx context.Context, userID string, now time.Time, tags ...string) (int64, error) {
 	var n int64
 	query := r.db.WithContext(ctx).Model(&models.Tempo{}).
 		Where("user_id = ? AND due <= ?", userID, now)

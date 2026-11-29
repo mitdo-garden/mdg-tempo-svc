@@ -93,7 +93,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	})
 	g.Go(func() error {
 		var err error
-		dueCount, err = h.tempos.CountDue(ctx, uid, now)
+		dueCount, err = h.tempos.CountDueTempos(ctx, uid, now)
 		if err != nil {
 			return fmt.Errorf("count due tempos: %w", err)
 		}
@@ -101,7 +101,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	})
 	g.Go(func() error {
 		var err error
-		tagDueCount, err = h.tempos.CountDue(ctx, uid, now, tagFilter)
+		tagDueCount, err = h.tempos.CountDueTempos(ctx, uid, now, tagFilter)
 		if err != nil {
 			return fmt.Errorf("count tag due tempos: %w", err)
 		}
