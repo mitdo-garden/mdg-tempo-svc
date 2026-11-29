@@ -163,19 +163,38 @@ func (r *TempoRepository) NextToRemind(ctx context.Context) (*ReminderTarget, er
 }
 
 // CountDue returns how many tempos are due for the user.
-func (r *TempoRepository) CountDue(ctx context.Context, userID string, now time.Time) (int64, error) {
+// An optional tag argument restricts the count to tempos carrying that exact tag.
+func (r *TempoRepository) CountDue(ctx context.Context, userID string, now time.Time, tags ...string) (int64, error) {
 	var n int64
-	err := r.db.WithContext(ctx).Model(&models.Tempo{}).
-		Where("user_id = ? AND due <= ?", userID, now).
-		Count(&n).Error
+	query := r.db.WithContext(ctx).Model(&models.Tempo{}).
+		Where("user_id = ? AND due <= ?", userID, now)
+	if len(tags) > 0 {
+		if tag := strings.TrimSpace(tags[0]); tag != "" {
+			query = query.Where(
+				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+				strings.ToLower(tag),
+			)
+		}
+	}
+	err := query.Count(&n).Error
 	return n, err
 }
 
 // ListDueTempos returns tempos whose due time is <= now.
-func (r *TempoRepository) ListDueTempos(ctx context.Context, userID string, now time.Time, seed string) ([]models.Tempo, error) {
+// An optional tag argument restricts the queue to tempos carrying that exact tag.
+func (r *TempoRepository) ListDueTempos(ctx context.Context, userID string, now time.Time, seed string, tags ...string) ([]models.Tempo, error) {
 	var tempos []models.Tempo
-	err := r.db.WithContext(ctx).
-		Where("user_id = ? AND due <= ?", userID, now).
+	query := r.db.WithContext(ctx).
+		Where("user_id = ? AND due <= ?", userID, now)
+	if len(tags) > 0 {
+		if tag := strings.TrimSpace(tags[0]); tag != "" {
+			query = query.Where(
+				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+				strings.ToLower(tag),
+			)
+		}
+	}
+	err := query.
 		Order("due ASC").
 		Order(clause.Expr{SQL: "CRC32(CONCAT(?, tempos.id)) ASC", Vars: []any{seed}}).
 		Order("tempos.id ASC").
@@ -184,10 +203,19 @@ func (r *TempoRepository) ListDueTempos(ctx context.Context, userID string, now 
 }
 
 // ListLowestConfidenceTempos returns up to limit tempos ordered by confidence ASC, due ASC.
-func (r *TempoRepository) ListLowestConfidenceTempos(ctx context.Context, userID string, limit int) ([]models.Tempo, error) {
+// An optional tag argument restricts the extra review queue to that exact tag.
+func (r *TempoRepository) ListLowestConfidenceTempos(ctx context.Context, userID string, limit int, tags ...string) ([]models.Tempo, error) {
 	var tempos []models.Tempo
-	err := r.db.WithContext(ctx).
-		Where("user_id = ?", userID).
+	query := r.db.WithContext(ctx).Where("user_id = ?", userID)
+	if len(tags) > 0 {
+		if tag := strings.TrimSpace(tags[0]); tag != "" {
+			query = query.Where(
+				"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+				strings.ToLower(tag),
+			)
+		}
+	}
+	err := query.
 		Order("confidence ASC, due ASC").
 		Limit(limit).
 		Find(&tempos).Error

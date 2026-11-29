@@ -16,6 +16,7 @@ import (
 
 type reviewQuery struct {
 	Seed string `query:"seed"`
+	Tag  string `query:"tag"`
 }
 
 // GetReview — GET /review
@@ -36,10 +37,11 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 	if seed == "" {
 		seed = fmt.Sprintf("%d", time.Now().UnixNano())
 	}
-	h.logOp(c, "get_review", "building review queue", "seed", seed)
+	tagFilter := strings.TrimSpace(query.Tag)
+	h.logOp(c, "get_review", "building review queue", "seed", seed, "tag", tagFilter)
 	now := time.Now().UTC()
 
-	due, err := h.tempos.ListDueTempos(c.Context(), uid, now, seed)
+	due, err := h.tempos.ListDueTempos(c.Context(), uid, now, seed, tagFilter)
 	if err != nil {
 		logInternal(h.logger, c, "list due tempos failed", err)
 		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
@@ -49,7 +51,7 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 	tempos := due
 	if len(tempos) == 0 {
 		source = "extra"
-		tempos, err = h.tempos.ListLowestConfidenceTempos(c.Context(), uid, 5)
+		tempos, err = h.tempos.ListLowestConfidenceTempos(c.Context(), uid, 5, tagFilter)
 		if err != nil {
 			logInternal(h.logger, c, "list lowest confidence tempos failed", err)
 			return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
@@ -81,11 +83,12 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 		})
 	}
 
-	h.logOK(c, "get_review", "review queue ready", "source", source, "tempo_count", len(items))
+	h.logOK(c, "get_review", "review queue ready", "source", source, "tempo_count", len(items), "tag", tagFilter)
 	return c.JSON(fiber.Map{
 		"source": source,
 		"items":  items,
 		"seed":   seed,
+		"tag":    tagFilter,
 	})
 }
 
