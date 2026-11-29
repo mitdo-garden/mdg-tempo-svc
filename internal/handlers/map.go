@@ -74,6 +74,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	var tempos []models.Tempo
 	var total int64
 	var dueCount int64
+	var tagCount int64
 	var tagDueCount int64
 	g.Go(func() error {
 		var err error
@@ -96,6 +97,14 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 		dueCount, err = h.tempos.CountDueTempos(ctx, uid, now)
 		if err != nil {
 			return fmt.Errorf("count due tempos: %w", err)
+		}
+		return nil
+	})
+	g.Go(func() error {
+		var err error
+		tagCount, err = h.tempos.CountTempos(ctx, uid, tagFilter)
+		if err != nil {
+			return fmt.Errorf("count tag tempos: %w", err)
 		}
 		return nil
 	})
@@ -151,6 +160,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 		"offset":      offset,
 		"hasMore":     hasMore,
 		"dueCount":    dueCount,
+		"tagCount":    tagCount,
 		"tagDueCount": tagDueCount,
 		"tag":         tagFilter,
 		"seed":        seed,
