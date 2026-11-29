@@ -231,6 +231,7 @@ func (r *TempoRepository) LoadRelations(ctx context.Context, t *models.Tempo) er
 }
 
 func applyTagFilters(query *gorm.DB, tags []string) *gorm.DB {
+	keys := make([]string, 0, len(tags))
 	seen := map[string]bool{}
 	for _, raw := range tags {
 		tag := strings.TrimSpace(raw)
@@ -239,10 +240,13 @@ func applyTagFilters(query *gorm.DB, tags []string) *gorm.DB {
 			continue
 		}
 		seen[key] = true
-		query = query.Where(
-			"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
-			key,
-		)
+		keys = append(keys, key)
 	}
-	return query
+	if len(keys) == 0 {
+		return query
+	}
+	return query.Where(
+		"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) IN ?)",
+		keys,
+	)
 }

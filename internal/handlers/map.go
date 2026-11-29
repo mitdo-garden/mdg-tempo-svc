@@ -58,7 +58,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	}
 
 	q := strings.TrimSpace(query.Q)
-	tagFilter := strings.TrimSpace(query.Tag)
+	tagFilters := repeatedTagFilters(c, query.Tag)
 	onlyDue := query.onlyDue()
 	limit := query.limitOrDefault()
 	offset := query.offsetOrDefault()
@@ -67,7 +67,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 		seed = fmt.Sprintf("%d", time.Now().UnixNano())
 	}
 
-	h.logOp(c, "get_map", "loading garden map", "q", q, "tags", repeatedTagFilters(c, query.Tag), "due", onlyDue, "seed", seed, "limit", limit, "offset", offset)
+	h.logOp(c, "get_map", "loading garden map", "q", q, "tags", tagFilters, "due", onlyDue, "seed", seed, "limit", limit, "offset", offset)
 
 	now := time.Now().UTC()
 	g, ctx := errgroup.WithContext(c.Context())
@@ -78,7 +78,6 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	var tagDueCount int64
 	g.Go(func() error {
 		var err error
-		tagFilters := repeatedTagFilters(c, query.Tag)
 		tempos, total, err = h.tempos.ListMapPage(ctx, uid, repository.MapListOpts{
 			Q:       q,
 			OnlyDue: onlyDue,
@@ -103,7 +102,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	})
 	g.Go(func() error {
 		var err error
-		tagCount, err = h.tempos.CountTempos(ctx, uid, repeatedTagFilters(c, query.Tag)...)
+		tagCount, err = h.tempos.CountTempos(ctx, uid, tagFilters...)
 		if err != nil {
 			return fmt.Errorf("count tag tempos: %w", err)
 		}
@@ -111,7 +110,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 	})
 	g.Go(func() error {
 		var err error
-		tagDueCount, err = h.tempos.CountDueTempos(ctx, uid, now, repeatedTagFilters(c, query.Tag)...)
+		tagDueCount, err = h.tempos.CountDueTempos(ctx, uid, now, tagFilters...)
 		if err != nil {
 			return fmt.Errorf("count tag due tempos: %w", err)
 		}
@@ -163,7 +162,7 @@ func (h *Handler) GetMap(c fiber.Ctx) error {
 		"dueCount":    dueCount,
 		"tagCount":    tagCount,
 		"tagDueCount": tagDueCount,
-		"tag":         tagFilter,
-		"tags":        repeatedTagFilters(c, query.Tag),
+		"tag":         strings.TrimSpace(query.Tag),
+		"tags":        tagFilters,
 	})
 }
