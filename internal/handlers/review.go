@@ -39,16 +39,14 @@ func (h *Handler) GetReview(c fiber.Ctx) error {
 	}
 	tagFilter := strings.TrimSpace(query.Tag)
 	h.logOp(c, "get_review", "building review queue", "seed", seed, "tag", tagFilter)
-	now := time.Now().UTC()
 
-	due, err := h.tempos.ListDueTempos(c.Context(), uid, now, seed, tagFilter)
+	tempos, err := h.tempos.ListReviewTempos(c.Context(), uid, seed, tagFilter)
 	if err != nil {
-		logInternal(h.logger, c, "list due tempos failed", err)
+		logInternal(h.logger, c, "list review tempos failed", err)
 		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
 	}
 
-	source := "due"
-	tempos := due
+	source := "review"
 	if len(tempos) == 0 {
 		source = "extra"
 		tempos, err = h.tempos.ListLowestConfidenceTempos(c.Context(), uid, 5, tagFilter)

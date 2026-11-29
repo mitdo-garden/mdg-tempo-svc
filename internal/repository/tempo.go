@@ -180,12 +180,11 @@ func (r *TempoRepository) CountDue(ctx context.Context, userID string, now time.
 	return n, err
 }
 
-// ListDueTempos returns tempos whose due time is <= now.
+// ListReviewTempos returns all of a user's tempos for the review queue.
 // An optional tag argument restricts the queue to tempos carrying that exact tag.
-func (r *TempoRepository) ListDueTempos(ctx context.Context, userID string, now time.Time, seed string, tags ...string) ([]models.Tempo, error) {
+func (r *TempoRepository) ListReviewTempos(ctx context.Context, userID string, seed string, tags ...string) ([]models.Tempo, error) {
 	var tempos []models.Tempo
-	query := r.db.WithContext(ctx).
-		Where("user_id = ? AND due <= ?", userID, now)
+	query := r.db.WithContext(ctx).Where("user_id = ?", userID)
 	if len(tags) > 0 {
 		if tag := strings.TrimSpace(tags[0]); tag != "" {
 			query = query.Where(
