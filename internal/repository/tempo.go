@@ -245,13 +245,11 @@ func applyTagFilters(query *gorm.DB, tags []string) *gorm.DB {
 	if len(keys) == 0 {
 		return query
 	}
-	placeholders := strings.TrimSuffix(strings.Repeat("?,", len(keys)), ",")
-	args := make([]any, len(keys))
-	for i, key := range keys {
-		args[i] = key
+	for _, key := range keys {
+		query = query.Where(
+			"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) = ?)",
+			key,
+		)
 	}
-	return query.Where(
-		"EXISTS (SELECT 1 FROM tempo_tags WHERE tempo_tags.tempo_id = tempos.id AND LOWER(tempo_tags.tag) IN ("+placeholders+"))",
-		args...,
-	)
+	return query
 }
