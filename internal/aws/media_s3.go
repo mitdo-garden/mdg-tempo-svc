@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"time"
 
 	awsSdk "github.com/aws/aws-sdk-go-v2/aws"
 	awsConfig "github.com/aws/aws-sdk-go-v2/config"
@@ -15,6 +16,7 @@ import (
 type MediaStorage struct {
 	bucket string
 	cli    *s3.Client
+	pre    *s3.PresignClient
 }
 
 func NewMediaStorage(ctx context.Context, cfg *mdgconfig.Config) (*MediaStorage, error) {
@@ -38,6 +40,7 @@ func NewMediaStorage(ctx context.Context, cfg *mdgconfig.Config) (*MediaStorage,
 	return &MediaStorage{
 		bucket: cfg.MediaS3Bucket,
 		cli:    s3.NewFromConfig(resolved),
+		pre:    s3.NewPresignClient(s3.NewFromConfig(resolved)),
 	}, nil
 }
 
@@ -101,4 +104,31 @@ func (s *MediaStorage) DeleteObject(ctx context.Context, objectKey string) error
 		return fmt.Errorf("s3 delete object: %w", err)
 	}
 	return nil
+}
+
+func (s *MediaStorage) PresignGetObject(ctx context.Context, objectKey string, expires time.Duration, contentType string, contentDisposition string) (string, error) {
+	if !s.Enabled() {
+		return "", fmt.Errorf("media storage is disabled")
+	}
+	if strings.TrimSpace(objectKey) == "" {
+		return "", fmt.Errorf("object key is required")
+	}
+	if expires <= 0 {
+		expires = 5 * time.Minute
+	}
+	input := &s3.GetObjectInput{
+		Bucket: awsSdk.String(s.bucket),
+		Key:    awsSdk.String(objectKey),
+	}
+	if strings.TrimSpace(contentType) != "" {
+		input.ResponseContentType = awsSdk.String(strings.TrimSpace(contentType))
+	}
+	if strings.TrimSpace(contentDisposition) != "" {
+		input.ResponseContentDisposition = awsSdk.String(strings.TrimSpace(contentDisposition))
+	}
+	out, err := s.pre.PresignGetObject(ctx, input, s3.WithPresignExpires(expires))
+	if err != nil {
+		return "", fmt.Errorf("s3 presign get object: %w", err)
+	}
+	return out.URL, nil
 }

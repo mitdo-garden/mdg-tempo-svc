@@ -208,20 +208,7 @@ func (h *Handler) GetMediaFile(c fiber.Ctx) error {
 		return httperr.Write(c, fiber.StatusServiceUnavailable, "service_unavailable", "File storage is not configured.")
 	}
 
-	obj, err := h.mediaStorage.GetObject(c.Context(), m.ObjectKey)
-	if err != nil {
-		if strings.Contains(strings.ToLower(err.Error()), "nosuchkey") {
-			return httperr.Write(c, fiber.StatusNotFound, "not_found", fmt.Sprintf("Media %s was not found.", mediaID))
-		}
-		logInternal(h.logger, c, "get media object failed", err)
-		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
-	}
-	defer obj.Body.Close()
-
 	contentType := strings.TrimSpace(m.MimeType)
-	if contentType == "" && obj.ContentType != nil {
-		contentType = strings.TrimSpace(*obj.ContentType)
-	}
 	if contentType == "" {
 		contentType = "application/octet-stream"
 	}
@@ -234,20 +221,20 @@ func (h *Handler) GetMediaFile(c fiber.Ctx) error {
 	if filename == "" {
 		filename = strings.TrimSpace(m.Title)
 	}
+	contentDisposition := ""
 	if filename != "" {
-		c.Set("Content-Disposition", fmt.Sprintf(`%s; filename="%s"`, dispositionType, strings.ReplaceAll(filename, "\"", "")))
+		contentDisposition = fmt.Sprintf(`%s; filename="%s"`, dispositionType, strings.ReplaceAll(filename, "\"", ""))
 	}
-	c.Set("Content-Type", contentType)
-	c.Set("Cache-Control", "private, max-age=60")
 
-	size := m.SizeBytes
-	if obj.ContentLength != nil && *obj.ContentLength > 0 {
-		size = *obj.ContentLength
+	presignedURL, err := h.mediaStorage.PresignGetObject(c.Context(), m.ObjectKey, 5*time.Minute, contentType, contentDisposition)
+	if err != nil {
+		if strings.Contains(strings.ToLower(err.Error()), "nosuchkey") {
+			return httperr.Write(c, fiber.StatusNotFound, "not_found", fmt.Sprintf("Media %s was not found.", mediaID))
+		}
+		logInternal(h.logger, c, "presign media object failed", err)
+		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
 	}
 
 	h.logOK(c, "get_media_file", "", "tempo_id", tempoID, "media_id", mediaID, "kind", m.Kind)
-	if size > 0 {
-		return c.SendStream(obj.Body, int(size))
-	}
-	return c.SendStream(obj.Body)
+	return c.Redirect().Status(fiber.StatusTemporaryRedirect).To(presignedURL)
 }
