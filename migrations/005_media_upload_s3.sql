@@ -7,4 +7,4 @@ ALTER TABLE media
   ADD COLUMN IF NOT EXISTS size_bytes BIGINT NOT NULL DEFAULT 0;
 
 ALTER TABLE media
-  ADD INDEX IF NOT EXISTS idx_media_object_key (object_key);
+  ADD INDEX IF NOT EXISTS idx_media_object_key (object_key(255));
