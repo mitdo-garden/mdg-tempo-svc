@@ -10,7 +10,7 @@ import (
 )
 
 // Connect opens a GORM MySQL connection and tunes the underlying pool.
-// Schema is created by migrations/001_init.sql (CREATE TABLE only).
+// Schema migrations are applied during service startup.
 func Connect(dsn string) (*gorm.DB, error) {
 	gdb, err := gorm.Open(mysql.Open(dsn), &gorm.Config{
 		Logger: logger.Default.LogMode(logger.Warn),

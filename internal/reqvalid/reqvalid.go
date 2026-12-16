@@ -173,7 +173,7 @@ func Message(err error) string {
 	case "rfc3339":
 		return fmt.Sprintf("%s must be an ISO-8601 datetime.", field)
 	case "mediakind":
-		return fmt.Sprintf(`%s must be "image", "audio", or "video".`, field)
+		return fmt.Sprintf(`%s must be "image", "audio", "video", or "file".`, field)
 	case "chatid":
 		return fmt.Sprintf("%s must be a numeric Telegram chat id.", field)
 	default:

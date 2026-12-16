@@ -44,7 +44,7 @@ func New(cfg *config.Config, h *handlers.Handler, verifier *jwks.Verifier, log *
 	app.Use(middleware.RequestLog(log))
 	app.Use(cors.New(cors.Config{
 		AllowOriginsFunc: func(origin string) bool {
-			return originAllowed(origin, cfg.FrontendURL, cfg.IsDev())
+			return originAllowed(origin, cfg.FrontendURL, cfg.IsDev() || cfg.AllowDesktopOrigin)
 		},
 		AllowMethods: []string{
 			fiber.MethodGet,
@@ -101,6 +101,7 @@ func New(cfg *config.Config, h *handlers.Handler, verifier *jwks.Verifier, log *
 		r.Delete("/:id", h.DeleteTempo)
 		r.Put("/:id/tags", h.PutTags)
 		r.Post("/:id/media", h.PostMedia)
+		r.Get("/:id/media/:mediaId/file", h.GetMediaFile)
 		r.Delete("/:id/media/:mediaId", h.DeleteMedia)
 		r.Patch("/:id/reminder", h.PatchReminder)
 	}

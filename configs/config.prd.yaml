@@ -7,6 +7,13 @@ server:
 
 frontend:
   url: ${FRONTEND_URL:https://mitdo.cloud}
+  allow_desktop_origin: ${FRONTEND_ALLOW_DESKTOP_ORIGIN:true}
+
+media:
+  s3:
+    bucket: ${MEDIA_S3_BUCKET:prd.mitdo.tempo.attachments}
+  upload:
+    max_bytes: ${MEDIA_UPLOAD_MAX_BYTES:10485760}
 
 # Off unless an operator sets PPROF_ADDR=127.0.0.1:6060 for a live profile.
 pprof:

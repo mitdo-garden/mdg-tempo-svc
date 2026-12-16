@@ -3,8 +3,6 @@ package handlers
 import (
 	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -309,6 +307,9 @@ func (h *Handler) PostMedia(c fiber.Ctx) error {
 	}
 
 	if file, err := c.FormFile("file"); err == nil && file != nil {
+		if h.mediaStorage == nil || !h.mediaStorage.Enabled() {
+			return httperr.Write(c, fiber.StatusServiceUnavailable, "service_unavailable", "File upload is not configured.")
+		}
 		meta := struct {
 			Kind  string `validate:"required,mediakind"`
 			Title string `validate:"omitempty,max=255"`
@@ -317,21 +318,16 @@ func (h *Handler) PostMedia(c fiber.Ctx) error {
 			return httperr.Write(c, fiber.StatusBadRequest, "bad_request", reqvalid.Message(err))
 		}
 		kind = strings.TrimSpace(meta.Kind)
-		if err := os.MkdirAll(h.cfg.MediaUploadDir, 0o755); err != nil {
-			logInternal(h.logger, c, "mkdir uploads failed", err)
+		uploaded, uploadErr := h.uploadTempoMediaFile(c, uid, id, kind, file, title)
+		if uploadErr != nil {
+			return uploadErr
+		}
+		if err := h.media.Create(c.Context(), uploaded); err != nil {
+			logInternal(h.logger, c, "create uploaded media failed", err)
 			return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
 		}
-		ext := filepath.Ext(file.Filename)
-		name := uuid.NewString() + ext
-		dest := filepath.Join(h.cfg.MediaUploadDir, name)
-		if err := c.SaveFile(file, dest); err != nil {
-			logInternal(h.logger, c, "save upload failed", err)
-			return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
-		}
-		url = publicMediaURL(h.cfg.MediaPublicBase, c.Hostname(), name, h.cfg.IsDev())
-		if title == "" {
-			title = file.Filename
-		}
+		h.logOK(c, "post_media", "", "tempo_id", id, "media_id", uploaded.ID, "kind", kind, "source", uploaded.Source)
+		return c.Status(fiber.StatusCreated).JSON(h.mediaDTO(c, id, uploaded))
 	} else {
 		assembled := mediaBody{Kind: kind, URL: url, Title: title}
 		if err := reqvalid.Struct(&assembled); err != nil {
@@ -350,6 +346,7 @@ func (h *Handler) PostMedia(c fiber.Ctx) error {
 		ID:        uuid.NewString(),
 		TempoID:   id,
 		Kind:      kind,
+		Source:    models.MediaSourceLink,
 		URL:       url,
 		Title:     title,
 		SortOrder: order,
@@ -359,7 +356,7 @@ func (h *Handler) PostMedia(c fiber.Ctx) error {
 		return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
 	}
 	h.logOK(c, "post_media", "", "tempo_id", id, "media_id", m.ID, "kind", kind)
-	return c.Status(fiber.StatusCreated).JSON(m.ToDTO())
+	return c.Status(fiber.StatusCreated).JSON(h.mediaDTO(c, id, m))
 }
 
 // DeleteMedia — DELETE /tempos/:id/media/:mediaId
@@ -374,6 +371,19 @@ func (h *Handler) DeleteMedia(c fiber.Ctx) error {
 
 	if _, err := h.tempos.FindByID(c.Context(), uid, id); err != nil {
 		return mapRepoErr(c, err, fmt.Sprintf("Tempo %s was not found.", id))
+	}
+	m, err := h.media.Find(c.Context(), id, mediaID)
+	if err != nil {
+		return mapRepoErr(c, err, fmt.Sprintf("Media %s was not found.", mediaID))
+	}
+	if m.IsUpload() {
+		if h.mediaStorage == nil || !h.mediaStorage.Enabled() {
+			return httperr.Write(c, fiber.StatusServiceUnavailable, "service_unavailable", "File storage is not configured.")
+		}
+		if err := h.mediaStorage.DeleteObject(c.Context(), m.ObjectKey); err != nil {
+			logInternal(h.logger, c, "delete media object failed", err)
+			return httperr.Write(c, fiber.StatusInternalServerError, "server", "Request failed.")
+		}
 	}
 	if err := h.media.Delete(c.Context(), id, mediaID); err != nil {
 		return mapRepoErr(c, err, fmt.Sprintf("Media %s was not found.", mediaID))
@@ -452,7 +462,7 @@ func (h *Handler) buildTempoDetail(c fiber.Ctx, uid string, t *models.Tempo) (*m
 		Content:      t.Content,
 		Examples:     exampleDTOs(t.Examples),
 		Tags:         tagNames(t.Tags),
-		Media:        mediaDTOs(t.Media),
+		Media:        h.mediaDTOs(c, t.ID, t.Media),
 		Confidence:   t.Confidence,
 		Due:          models.FormatDue(t.Due),
 		Ease:         t.Ease,

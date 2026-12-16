@@ -31,6 +31,9 @@ func originAllowed(origin, frontendURL string, allowLAN bool) bool {
 		}
 		return false
 	}
+	if allowLAN && lanHost(got.Hostname()) {
+		return true
+	}
 
 	if !allowLAN || frontendURL == "" {
 		return false

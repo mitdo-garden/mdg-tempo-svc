@@ -93,10 +93,14 @@ type ExampleDTO struct {
 
 // MediaDTO is the public media shape.
 type MediaDTO struct {
-	ID    string `json:"id"`
-	Kind  string `json:"kind"`
-	URL   string `json:"url"`
-	Title string `json:"title"`
+	ID        string `json:"id"`
+	Kind      string `json:"kind"`
+	URL       string `json:"url"`
+	Title     string `json:"title"`
+	Source    string `json:"source,omitempty"`
+	FileName  string `json:"fileName,omitempty"`
+	MimeType  string `json:"mimeType,omitempty"`
+	SizeBytes int64  `json:"sizeBytes,omitempty"`
 }
 
 // TempoDetail is GET /tempos/:id.

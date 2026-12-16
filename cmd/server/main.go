@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 
 	"github.com/mitdo-garden/mdg-tempo-svc/internal/aws"
@@ -69,14 +70,31 @@ func main() {
 	}
 	defer sqlDB.Close()
 
+	migrationsDir := filepath.Join(cfg.ProjectRoot, "migrations")
+	if err := db.ApplyMigrations(ctx, gdb, migrationsDir, logger); err != nil {
+		logger.Error("database migration failed", "err", err, "dir", migrationsDir)
+		os.Exit(1)
+	}
+	logger.Info("database migrations ready", "dir", migrationsDir)
+
 	tempos := repository.NewTempoRepository(gdb)
 	examples := repository.NewExampleRepository(gdb)
 	media := repository.NewMediaRepository(gdb)
 	tags := repository.NewTagRepository(gdb)
 	history := repository.NewHistoryRepository(gdb)
 	telegramChats := repository.NewTelegramRepository(gdb)
+	mediaStorage, err := aws.NewMediaStorage(ctx, cfg)
+	if err != nil {
+		logger.Error("media storage init failed", "err", err)
+		os.Exit(1)
+	}
+	if mediaStorage != nil {
+		logger.Info("media storage enabled", "bucket", mediaStorage.Bucket())
+	} else {
+		logger.Info("media storage disabled", "reason", "missing media.s3.bucket")
+	}
 
-	h := handlers.New(cfg, tempos, examples, media, tags, history, telegramChats, logger)
+	h := handlers.New(cfg, tempos, examples, media, tags, history, telegramChats, mediaStorage, logger)
 	app := server.New(cfg, h, verifier, logger)
 
 	pprof.Listen(ctx, cfg.PprofAddr, logger)

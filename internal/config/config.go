@@ -27,17 +27,28 @@ type AWSConfig struct {
 // Config is loaded from configs/*.yaml with ${ENV:default} placeholders
 // (APP_ENV selects the overlay).
 type Config struct {
-	AppName         string
-	AppEnv          string
-	Port            string
-	MySQLDSN        string
-	JWTIssuer       string
-	JWKSURL         string
-	FrontendURL     string
-	CookieName      string
-	MediaUploadDir  string
-	MediaPublicBase string
-	ProjectRoot     string
+	AppName             string
+	AppEnv              string
+	Port                string
+	MySQLDSN            string
+	JWTIssuer           string
+	JWKSURL             string
+	FrontendURL         string
+	AllowDesktopOrigin  bool
+	CookieName          string
+	MediaUploadDir      string
+	MediaPublicBase     string
+	MediaS3Bucket       string
+	MediaUploadMaxBytes int64
+	MediaImageMIMEs     []string
+	MediaAudioMIMEs     []string
+	MediaVideoMIMEs     []string
+	MediaFileMIMEs      []string
+	MediaImageExts      []string
+	MediaAudioExts      []string
+	MediaVideoExts      []string
+	MediaFileExts       []string
+	ProjectRoot         string
 
 	TelegramBotToken    string
 	TelegramBotUsername string
@@ -87,9 +98,20 @@ func Load() (*Config, error) {
 		JWTIssuer:           firstNonEmpty(v.GetString("jwt.issuer"), "mdg-auth-svc"),
 		JWKSURL:             strings.TrimSpace(v.GetString("jwt.jwks_url")),
 		FrontendURL:         strings.TrimRight(v.GetString("frontend.url"), "/"),
+		AllowDesktopOrigin:  v.GetBool("frontend.allow_desktop_origin"),
 		CookieName:          firstNonEmpty(v.GetString("cookie.name"), "mitdo_session"),
 		MediaUploadDir:      uploadDir,
 		MediaPublicBase:     strings.TrimRight(firstNonEmpty(v.GetString("media.public_base_url"), "http://localhost:8081/media"), "/"),
+		MediaS3Bucket:       strings.TrimSpace(v.GetString("media.s3.bucket")),
+		MediaUploadMaxBytes: firstNonZero(v.GetInt64("media.upload.max_bytes"), 10*1024*1024),
+		MediaImageMIMEs:     stringsLower(getStringSliceDefault(v, "media.upload.allowed_mime.image", []string{"image/jpeg", "image/png", "image/webp", "image/gif", "image/heic", "image/heif"})),
+		MediaAudioMIMEs:     stringsLower(getStringSliceDefault(v, "media.upload.allowed_mime.audio", []string{"audio/mpeg", "audio/mp3", "audio/wav", "audio/x-wav", "audio/mp4", "audio/aac", "audio/ogg", "audio/flac", "audio/x-flac", "audio/webm"})),
+		MediaVideoMIMEs:     stringsLower(getStringSliceDefault(v, "media.upload.allowed_mime.video", []string{"video/mp4", "video/webm", "video/quicktime", "video/x-matroska"})),
+		MediaFileMIMEs:      stringsLower(getStringSliceDefault(v, "media.upload.allowed_mime.file", []string{"application/pdf", "text/plain", "application/msword", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "application/vnd.ms-excel", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"})),
+		MediaImageExts:      stringsLower(getStringSliceDefault(v, "media.upload.allowed_ext.image", []string{".jpg", ".jpeg", ".png", ".webp", ".gif", ".heic", ".heif"})),
+		MediaAudioExts:      stringsLower(getStringSliceDefault(v, "media.upload.allowed_ext.audio", []string{".mp3", ".wav", ".m4a", ".aac", ".ogg", ".flac", ".webm"})),
+		MediaVideoExts:      stringsLower(getStringSliceDefault(v, "media.upload.allowed_ext.video", []string{".mp4", ".webm", ".mov", ".mkv"})),
+		MediaFileExts:       stringsLower(getStringSliceDefault(v, "media.upload.allowed_ext.file", []string{".pdf", ".txt", ".doc", ".docx", ".xls", ".xlsx"})),
 		ProjectRoot:         root,
 		TelegramBotToken:    strings.TrimSpace(v.GetString("telegram.bot_token")),
 		TelegramBotUsername: strings.TrimPrefix(strings.TrimSpace(firstNonEmpty(v.GetString("telegram.bot_username"), "mitdobot")), "@"),
@@ -189,6 +211,37 @@ func firstNonEmpty(values ...string) string {
 	return ""
 }
 
+func firstNonZero(values ...int64) int64 {
+	for _, v := range values {
+		if v > 0 {
+			return v
+		}
+	}
+	return 0
+}
+
+func stringsLower(values []string) []string {
+	out := make([]string, 0, len(values))
+	for _, raw := range values {
+		v := strings.ToLower(strings.TrimSpace(raw))
+		if v == "" {
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+func getStringSliceDefault(v *viper.Viper, key string, fallback []string) []string {
+	out := stringsLower(v.GetStringSlice(key))
+	if len(out) > 0 {
+		return out
+	}
+	copyFallback := make([]string, len(fallback))
+	copy(copyFallback, fallback)
+	return copyFallback
+}
+
 func findProjectRoot() string {
 	wd, err := os.Getwd()
 	if err != nil {
@@ -226,6 +279,7 @@ func (c *Config) ApplyAppSecrets(data map[string]string) {
 	fill(&c.JWKSURL, "jwks_url")
 	fill(&c.JWTIssuer, "jwt_issuer")
 	fill(&c.MediaPublicBase, "media_public_base_url")
+	fill(&c.MediaS3Bucket, "media_s3_bucket")
 	fill(&c.TelegramBotToken, "telegram_bot_token")
 	fill(&c.TelegramBotUsername, "telegram_bot_username")
 	fill(&c.TelegramBotName, "telegram_bot_name")
