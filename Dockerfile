@@ -11,6 +11,7 @@ RUN apk add --no-cache ca-certificates tzdata
 WORKDIR /app
 COPY --from=build /out/mdg-tempo-svc ./mdg-tempo-svc
 COPY configs ./configs
+COPY migrations ./migrations
 RUN mkdir -p /app/uploads
 EXPOSE 8081
 ENTRYPOINT ["./mdg-tempo-svc"]
